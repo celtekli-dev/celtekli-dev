@@ -1,0 +1,14 @@
+{
+  "name": "celtekli-dev-profile",
+  "private": true,
+  "type": "module",
+  "description": "Builds the SVG assets for the celtekli-dev profile README.",
+  "scripts": {
+    "build": "node scripts/build-assets.mjs"
+  },
+  "devDependencies": {
+    "@fontsource/geist-mono": "5.3.1",
+    "@fontsource/geist-sans": "5.3.1",
+    "opentype.js": "2.0.0"
+  }
+}

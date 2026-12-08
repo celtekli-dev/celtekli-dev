@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 92" width="800" height="92" role="img" aria-labelledby="t d">
+<title id="t">Network scan</title>
+<desc id="d">A probe travels along a network segment and each host lights up as it is discovered.</desc>
+<style>
+.fx{transform-box:fill-box;transform-origin:center}
+.em{opacity:0}
+@media (prefers-reduced-motion:no-preference){
+@keyframes probe{0%{opacity:0;transform:translateX(0)}3%{opacity:1}67%{opacity:1}70%,100%{opacity:0;transform:translateX(754px)}}
+@keyframes lit{0%{opacity:0}2%{opacity:1}12%{opacity:1}45%,100%{opacity:0}}
+.probe{animation:probe 7s linear infinite}
+.lit{animation:lit 7s ease-out infinite}
+}
+</style>
+<path d="M34 46H788" stroke="#d1d9e0"/>
+<path d="M94.4 46V28.9" stroke="#d1d9e0"/>
+<path d="M94.4 12.7L101.4 16.7L101.4 24.9L94.4 28.9L87.3 24.9L87.3 16.7Z" fill="none" stroke="#818b98" stroke-width="1.25"/>
+<path class="em lit" style="animation-delay:0.39s" d="M94.4 12.7L101.4 16.7L101.4 24.9L94.4 28.9L87.3 24.9L87.3 16.7Z" fill="#e8590c" stroke="#e8590c" stroke-width="1.25"/>
+<path d="M174.5 46V62.1" stroke="#d1d9e0"/>
+<path d="M174.5 62.1L182 66.4L182 75.1L174.5 79.4L167 75.1L167 66.4Z" fill="none" stroke="#818b98" stroke-width="1.25"/>
+<path class="em lit" style="animation-delay:0.91s" d="M174.5 62.1L182 66.4L182 75.1L174.5 79.4L167 75.1L167 66.4Z" fill="#e8590c" stroke="#e8590c" stroke-width="1.25"/>
+<path d="M238.5 46V29" stroke="#d1d9e0"/>
+<path d="M238.5 12.3L245.7 16.5L245.7 24.9L238.5 29L231.3 24.9L231.3 16.5Z" fill="none" stroke="#818b98" stroke-width="1.25"/>
+<path class="em lit" style="animation-delay:1.33s" d="M238.5 12.3L245.7 16.5L245.7 24.9L238.5 29L231.3 24.9L231.3 16.5Z" fill="#e8590c" stroke="#e8590c" stroke-width="1.25"/>
+<path d="M299.6 46V61.5" stroke="#d1d9e0"/>
+<path d="M299.6 61.5L308.2 66.5L308.2 76.4L299.6 81.4L291 76.4L291 66.5Z" fill="none" stroke="#818b98" stroke-width="1.25"/>
+<path class="em lit" style="animation-delay:1.73s" d="M299.6 61.5L308.2 66.5L308.2 76.4L299.6 81.4L291 76.4L291 66.5Z" fill="#e8590c" stroke="#e8590c" stroke-width="1.25"/>
+<path d="M342.6 46V27.4" stroke="#d1d9e0"/>
+<path d="M342.6 9.5L350.3 13.9L350.3 22.9L342.6 27.4L334.8 22.9L334.8 13.9Z" fill="none" stroke="#818b98" stroke-width="1.25"/>
+<path class="em lit" style="animation-delay:2.01s" d="M342.6 9.5L350.3 13.9L350.3 22.9L342.6 27.4L334.8 22.9L334.8 13.9Z" fill="#e8590c" stroke="#e8590c" stroke-width="1.25"/>
+<path d="M407.5 46V65.1" stroke="#d1d9e0"/>
+<path d="M407.5 65.1L415.3 69.6L415.3 78.5L407.5 83L399.8 78.5L399.8 69.6Z" fill="none" stroke="#818b98" stroke-width="1.25"/>
+<path class="em lit" style="animation-delay:2.43s" d="M407.5 65.1L415.3 69.6L415.3 78.5L407.5 83L399.8 78.5L399.8 69.6Z" fill="#e8590c" stroke="#e8590c" stroke-width="1.25"/>
+<path d="M484.5 46V29" stroke="#d1d9e0"/>
+<path d="M484.5 10.2L492.6 14.9L492.6 24.3L484.5 29L476.4 24.3L476.4 14.9Z" fill="none" stroke="#818b98" stroke-width="1.25"/>
+<path class="em lit" style="animation-delay:2.93s" d="M484.5 10.2L492.6 14.9L492.6 24.3L484.5 29L476.4 24.3L476.4 14.9Z" fill="#e8590c" stroke="#e8590c" stroke-width="1.25"/>
+<path d="M535.1 46V62.2" stroke="#d1d9e0"/>
+<path d="M535.1 62.2L541.3 65.8L541.3 72.9L535.1 76.5L529 72.9L529 65.8Z" fill="none" stroke="#818b98" stroke-width="1.25"/>
+<path class="em lit" style="animation-delay:3.26s" d="M535.1 62.2L541.3 65.8L541.3 72.9L535.1 76.5L529 72.9L529 65.8Z" fill="#e8590c" stroke="#e8590c" stroke-width="1.25"/>
+<path d="M595.8 46V26.3" stroke="#d1d9e0"/>
+<path d="M595.8 9.2L603.2 13.5L603.2 22L595.8 26.3L588.3 22L588.3 13.5Z" fill="none" stroke="#818b98" stroke-width="1.25"/>
+<path class="em lit" style="animation-delay:3.65s" d="M595.8 9.2L603.2 13.5L603.2 22L595.8 26.3L588.3 22L588.3 13.5Z" fill="#e8590c" stroke="#e8590c" stroke-width="1.25"/>
+<path d="M651.8 46V66.6" stroke="#d1d9e0"/>
+<path d="M651.8 66.6L658.6 70.5L658.6 78.2L651.8 82.1L645.1 78.2L645.1 70.5Z" fill="none" stroke="#818b98" stroke-width="1.25"/>
+<path class="em lit" style="animation-delay:4.02s" d="M651.8 66.6L658.6 70.5L658.6 78.2L651.8 82.1L645.1 78.2L645.1 70.5Z" fill="#e8590c" stroke="#e8590c" stroke-width="1.25"/>
+<path d="M717.7 46V31.8" stroke="#d1d9e0"/>
+<path d="M717.7 13.2L725.8 17.9L725.8 27.2L717.7 31.8L709.6 27.2L709.6 17.9Z" fill="none" stroke="#818b98" stroke-width="1.25"/>
+<path class="em lit" style="animation-delay:4.44s" d="M717.7 13.2L725.8 17.9L725.8 27.2L717.7 31.8L709.6 27.2L709.6 17.9Z" fill="#e8590c" stroke="#e8590c" stroke-width="1.25"/>
+<path d="M20 31L33 38.5L33 53.5L20 61L7 53.5L7 38.5Z" fill="none" stroke="#1f2328" stroke-width="1.5"/>
+<path d="M20 41L24.3 43.5L24.3 48.5L20 51L15.7 48.5L15.7 43.5Z" fill="#e8590c"/>
+<circle class="em probe" cx="34" cy="46" r="3.5" fill="#e8590c"/>
+</svg>

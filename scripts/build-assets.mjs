@@ -1,210 +1,116 @@
-// Builds assets/hero.svg, assets/hero-mobile.svg and assets/divider.svg.
-// Pure SVG + CSS: no external fonts, images or scripts. Run: node scripts/build-assets.mjs
-// Animations live inside `prefers-reduced-motion: no-preference`; the static state is the final frame.
-import { writeFileSync, mkdirSync } from "node:fs";
+// Builds the SVG assets used by the profile README into assets/.
+// Run: pnpm build
+//
+// Design constraints:
+// - Transparent background, one file per GitHub theme, so nothing sits on the page as a coloured box.
+// - All text is converted to outlines (Geist / Geist Mono), so it renders the same on every device.
+// - Pure SVG + CSS. Animations only touch transform and opacity and live inside
+//   `prefers-reduced-motion: no-preference`; without motion the image shows its final state.
+import { createHash } from "node:crypto";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import opentype from "opentype.js";
 
-const C = {
-  bg: "#08080b",
-  surface: "#101016",
-  term: "#0c0c11",
-  fg: "#f4f4f5",
-  soft: "#c9c9d1",
-  muted: "#9a9aa6",
-  from: "#ff6a1a",
-  to: "#ffb347",
-  line: "rgba(255,255,255,0.08)",
-  lineStrong: "rgba(255,255,255,0.14)",
+const TAGLINE = "Automate your work. Focus on growth.";
+const [LINE1, LINE2] = ["Automate your work.", "Focus on growth."];
+const DIGEST = createHash("sha256").update(TAGLINE, "utf8").digest("hex");
+
+// Text colours follow GitHub's own palette so the artwork matches the page around it.
+const THEMES = {
+  dark: { fg: "#f0f6fc", muted: "#9198a1", line: "#3d444d", ember: "#ff6a1a", ash: "#656c76" },
+  light: { fg: "#1f2328", muted: "#59636e", line: "#d1d9e0", ember: "#e8590c", ash: "#818b98" },
 };
-const SANS = "Geist, -apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, 'Helvetica Neue', Arial, sans-serif";
-const MONO = "ui-monospace, 'Geist Mono', SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace";
 
-// Cinderhash mark (public/brand/logo-mark.svg on the site), viewBox 0 0 1921 2220.
+// Cinderhash mark, viewBox 0 0 1921 2220.
 const LOGO = "M795 1L0 488L1 1718L794 2219L1254 1954L1254 1411L790 1670L451 1463L440 754L794 541L794 913L1251 637L1254 261ZM1473 153L1470 173L1457 790L1197 790L791 1027L790 1543L1254 1285L1480 1285L1480 2063L1921 1798L1921 417Z";
-const logo = (x, y, h, fill = C.fg) => {
-  const s = h / 2220;
-  return `<path transform="translate(${r(x)} ${r(y)}) scale(${s.toFixed(5)})" fill="${fill}" fill-rule="evenodd" d="${LOGO}"/>`;
-};
+const LOGO_RATIO = 1921 / 2220;
 
-const r = (n) => Math.round(n * 100) / 100;
+const r = (n) => Math.round(n * 10) / 10;
 const esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
-// Pointy-top hexagon, same orientation as the logo and the site grid.
+// ---------- fonts ----------
+
+function loadFont(pkg, file) {
+  const buf = readFileSync(new URL(`../node_modules/@fontsource/${pkg}/files/${file}`, import.meta.url));
+  return opentype.parse(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength));
+}
+// Each entry is a fallback chain: the first font that has the glyph wins.
+const FONTS = {
+  sans400: [loadFont("geist-sans", "geist-sans-latin-400-normal.woff")],
+  sans600: [loadFont("geist-sans", "geist-sans-latin-600-normal.woff")],
+  mono400: [loadFont("geist-mono", "geist-mono-latin-400-normal.woff"), loadFont("geist-mono", "geist-mono-latin-ext-400-normal.woff")],
+  mono500: [loadFont("geist-mono", "geist-mono-latin-500-normal.woff"), loadFont("geist-mono", "geist-mono-latin-ext-500-normal.woff")],
+};
+
+// Serialises outline commands ourselves: one decimal is plenty at these sizes and keeps the files small.
+function pathData(path) {
+  let d = "";
+  for (const c of path.commands) {
+    if (c.type === "M" || c.type === "L") d += `${c.type}${r(c.x)} ${r(c.y)}`;
+    else if (c.type === "Q") d += `Q${r(c.x1)} ${r(c.y1)} ${r(c.x)} ${r(c.y)}`;
+    else if (c.type === "C") d += `C${r(c.x1)} ${r(c.y1)} ${r(c.x2)} ${r(c.y2)} ${r(c.x)} ${r(c.y)}`;
+    else if (c.type === "Z") d += "Z";
+  }
+  if (d.includes("NaN")) throw new Error("Invalid outline data");
+  return d;
+}
+
+// Lays out a string and returns one outline per character plus the total width.
+function layout(str, size, font, tracking = 0) {
+  const chain = FONTS[font];
+  const chars = [];
+  let x = 0;
+  let prev = null;
+  for (const ch of str) {
+    const face = chain.find((f) => f.charToGlyph(ch).index !== 0);
+    if (!face) throw new Error(`No glyph for "${ch}" in ${font}`);
+    const glyph = face.charToGlyph(ch);
+    const scale = size / face.unitsPerEm;
+    if (prev && prev.face === face) x += (face.getKerningValue(prev.glyph, glyph) || 0) * scale;
+    const at = x;
+    chars.push({ ch, x: at, d: (ox, oy) => pathData(glyph.getPath(ox + at, oy, size)) });
+    x += glyph.advanceWidth * scale + tracking * size;
+    prev = { face, glyph };
+  }
+  return { chars, width: x - tracking * size };
+}
+
+// A whole string as a single path.
+function text(str, x, y, size, font, fill, { tracking = 0, anchor = "start", attrs = "" } = {}) {
+  const { chars, width } = layout(str, size, font, tracking);
+  const ox = anchor === "middle" ? x - width / 2 : anchor === "end" ? x - width : x;
+  const d = chars.map((c) => c.d(ox, y)).join("");
+  return { svg: `<path fill="${fill}" d="${d}"${attrs ? ` ${attrs}` : ""}/>`, width };
+}
+
+const logo = (x, y, h, fill, attrs = "") =>
+  `<path transform="translate(${r(x)} ${r(y)}) scale(${(h / 2220).toFixed(5)})" fill="${fill}" fill-rule="evenodd" d="${LOGO}"${attrs ? ` ${attrs}` : ""}/>`;
+
+// Pointy-top hexagon, the same orientation as the logo.
 function hex(cx, cy, rad) {
   const w = (Math.sqrt(3) * rad) / 2;
   return `M${r(cx)} ${r(cy - rad)}L${r(cx + w)} ${r(cy - rad / 2)}L${r(cx + w)} ${r(cy + rad / 2)}L${r(cx)} ${r(cy + rad)}L${r(cx - w)} ${r(cy + rad / 2)}L${r(cx - w)} ${r(cy - rad / 2)}Z`;
 }
 
-// Site hex grid tile (src/components/brand/hex-grid.tsx), R = 28.
-const GR = 28;
-const GW = Math.sqrt(3) * GR;
-const GH = 3 * GR;
-const TILE = `M${r(GW / 2)} 0L${r(GW)} ${GR / 2}L${r(GW)} ${1.5 * GR}L${r(GW / 2)} ${2 * GR}L0 ${1.5 * GR}L0 ${GR / 2}ZM${r(GW / 2)} ${2 * GR}L${r(GW / 2)} ${3 * GR}`;
+// Small deterministic PRNG so every build produces the same file.
+function prng(seed) {
+  let a = seed;
+  return () => {
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
 
-const BASE_CSS = `
-text{font-kerning:normal}
-.sans{font-family:${SANS}}
-.mono{font-family:${MONO}}
+function svgDoc({ w, h, title, desc, css, body }) {
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" role="img" aria-labelledby="t d">
+<title id="t">${esc(title)}</title>
+<desc id="d">${esc(desc)}</desc>
+<style>
 .fx{transform-box:fill-box;transform-origin:center}
-.pk,.ring,.cur,.cover{opacity:0}
-@keyframes enter{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
-@keyframes appear{from{opacity:0}to{opacity:1}}
-@keyframes float{0%,100%{transform:translateY(0) rotate(0)}50%{transform:translateY(-12px) rotate(8deg)}}
-@keyframes breathe{0%,100%{opacity:.65;transform:scale(1)}50%{opacity:1;transform:scale(1.07)}}
-@keyframes ring{0%{opacity:.75;transform:scale(1)}70%,100%{opacity:0;transform:scale(1.85)}}
-@keyframes packet{0%{stroke-dashoffset:5}55%,100%{stroke-dashoffset:-100}}
-@keyframes blink{0%,49%{opacity:1}50%,100%{opacity:0}}
-@keyframes drift{to{transform:translate(${r(GW)}px,${GH}px)}}
-@keyframes cursor{0%,99%{opacity:1}100%{opacity:0}}`;
-
-function defs(id, w, h, extra = "") {
-  return `<defs>
-<linearGradient id="${id}-ember" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="${C.from}"/><stop offset="1" stop-color="${C.to}"/></linearGradient>
-<radialGradient id="${id}-glow"><stop offset="0" stop-color="${C.from}" stop-opacity=".22"/><stop offset=".55" stop-color="${C.from}" stop-opacity=".06"/><stop offset="1" stop-color="${C.from}" stop-opacity="0"/></radialGradient>
-<radialGradient id="${id}-fade" cx=".5" cy=".42" r=".62"><stop offset=".25" stop-color="#fff"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
-<pattern id="${id}-grid" width="${r(GW)}" height="${GH}" patternUnits="userSpaceOnUse"><path d="${TILE}" fill="none" stroke="rgba(255,255,255,0.07)" stroke-width="1"/></pattern>
-<mask id="${id}-mask"><rect width="${w}" height="${h}" fill="url(#${id}-fade)"/></mask>
-<clipPath id="${id}-clip"><rect width="${w}" height="${h}" rx="22"/></clipPath>
-${extra}</defs>`;
-}
-
-// Background: card, drifting hex grid, glow, floating hexes.
-function background(id, w, h, glow, floaters) {
-  const grid = `<g mask="url(#${id}-mask)"><g class="drift"><rect x="${-r(GW)}" y="${-GH}" width="${r(w + 2 * GW)}" height="${h + 2 * GH}" fill="url(#${id}-grid)"/></g></g>`;
-  const halo = `<circle class="fx breathe" cx="${glow[0]}" cy="${glow[1]}" r="${glow[2]}" fill="url(#${id}-glow)"/>`;
-  const floats = floaters
-    .map(([x, y, rad, dur, delay], i) => `<path class="fx float" style="animation-duration:${dur}s;animation-delay:-${delay}s" d="${hex(x, y, rad)}" fill="${C.from}" fill-opacity="${i % 2 ? 0.05 : 0.08}" stroke="${C.from}" stroke-opacity=".4" stroke-width="1"/>`)
-    .join("");
-  return `<rect width="${w}" height="${h}" rx="22" fill="${C.bg}"/>
-<g clip-path="url(#${id}-clip)">${grid}${halo}${floats}</g>
-<rect x=".5" y=".5" width="${w - 1}" height="${h - 1}" rx="21.5" fill="none" stroke="${C.lineStrong}"/>`;
-}
-
-function brandBlock(id, x, y, s) {
-  const markH = 40 * s;
-  const kicker = "SOFTWARE · SECURITY · MARKETING";
-  const kFont = 12 * s;
-  const kLen = kicker.length * kFont * 0.74;
-  const kY = y + 64 * s;
-  return `<g class="enter" style="animation-delay:.05s">
-${logo(x, y, markH)}
-<text class="sans" x="${r(x + 48 * s)}" y="${r(y + markH * 0.74)}" font-size="${r(26 * s)}" font-weight="600" letter-spacing="-.03em" fill="${C.fg}">Cinderhash</text>
-</g>
-<g class="enter" style="animation-delay:.15s">
-<rect x="${x}" y="${r(kY)}" width="${r(kLen + 26 * s)}" height="${r(28 * s)}" rx="${r(14 * s)}" fill="${C.from}" fill-opacity=".08" stroke="${C.from}" stroke-opacity=".35"/>
-<text class="mono" x="${r(x + 13 * s)}" y="${r(kY + 18.5 * s)}" font-size="${r(kFont)}" textLength="${r(kLen)}" lengthAdjust="spacing" fill="${C.to}">${kicker}</text>
-</g>`;
-}
-
-function headline(id, x, y, size) {
-  return `<g class="enter" style="animation-delay:.25s">
-<text class="sans" x="${x}" y="${y}" font-size="${size}" font-weight="600" letter-spacing="-.04em" fill="${C.fg}">Automate your work.</text>
-<text class="sans" x="${x}" y="${r(y + size * 1.14)}" font-size="${size}" font-weight="600" letter-spacing="-.04em" fill="url(#${id}-ember)">Focus on growth.</text>
-</g>`;
-}
-
-// Terminal: commands are typed (a cover rect slides right in steps), outputs appear, cursor blinks at the end.
-function terminal(x, y, w, font, lh) {
-  const cw = font * 0.6;
-  const bar = 30 * (font / 15);
-  const pad = 18 * (font / 15);
-  const rows = [
-    { cmd: "whoami", out: [["Nazım Çeltekli", C.fg], [" · ", C.muted], ["Cinderhash", C.to]] },
-    { cmd: "cat role", out: [["Network & Security", C.fg], [" · ", C.muted], ["software · automation", C.soft]] },
-    { cmd: "cat focus", out: [["TCP/IP · ARP · MITM research · Scapy · Nmap", C.soft]] },
-  ];
-  const h = bar + pad + (rows.length * 2 + 1) * lh;
-  const css = [];
-  let t = 0.7;
-  let body = "";
-  let lineY = y + bar + pad + font * 0.9;
-  const tx = x + pad;
-  const cmdX = tx + 2 * cw;
-  rows.forEach((row, i) => {
-    const n = row.cmd.length;
-    const typeDur = n * 0.075;
-    const start = t;
-    const typed = start + 0.35;
-    const done = typed + typeDur;
-    const shown = done + 0.25;
-    const cmdW = n * cw;
-    css.push(`.row${i}{animation:appear .01s linear ${r(start)}s both}`);
-    css.push(`.cov${i}{opacity:1;animation:type${i} ${r(typeDur)}s steps(${n},end) ${r(typed)}s both}`);
-    css.push(`@keyframes type${i}{from{transform:translateX(0)}to{transform:translateX(${r(cmdW)}px)}}`);
-    css.push(`.cur${i}{animation:type${i} ${r(typeDur)}s steps(${n},end) ${r(typed)}s both,cursor ${r(shown - start)}s linear ${r(start)}s forwards}`);
-    css.push(`.out${i}{animation:appear .15s ease-out ${r(shown)}s both}`);
-    body += `<g class="row${i}"><text class="mono" x="${r(tx)}" y="${r(lineY)}" font-size="${font}" fill="${C.from}">$</text>
-<text class="mono" x="${r(cmdX)}" y="${r(lineY)}" font-size="${font}" textLength="${r(cmdW)}" lengthAdjust="spacing" fill="${C.fg}">${row.cmd}</text>
-<rect class="cover cov${i}" x="${r(cmdX)}" y="${r(lineY - font)}" width="${r(cmdW + 2)}" height="${r(font * 1.3)}" fill="${C.term}"/>
-<rect class="cur cur${i}" x="${r(cmdX)}" y="${r(lineY - font * 0.82)}" width="${r(cw)}" height="${r(font * 1.05)}" fill="${C.from}"/></g>\n`;
-    lineY += lh;
-    const text = row.out.map(([s, fill]) => `<tspan fill="${fill}">${esc(s)}</tspan>`).join("");
-    const len = row.out.reduce((sum, [s]) => sum + [...s].length, 0) * cw;
-    body += `<text class="mono out${i}" x="${r(tx)}" y="${r(lineY)}" font-size="${font}" textLength="${r(len)}" lengthAdjust="spacing">${text}</text>\n`;
-    lineY += lh;
-    t = shown + 0.35;
-  });
-  css.push(`.last{animation:appear .01s linear ${r(t)}s both}`);
-  css.push(`.blink{animation:blink 1.1s step-end ${r(t)}s infinite}`);
-  body += `<g class="last"><text class="mono" x="${r(tx)}" y="${r(lineY)}" font-size="${font}" fill="${C.from}">$</text>
-<rect class="blink" x="${r(cmdX)}" y="${r(lineY - font * 0.82)}" width="${r(cw)}" height="${r(font * 1.05)}" fill="${C.from}"/></g>`;
-  const dots = [0, 1, 2].map((i) => `<circle cx="${r(x + pad + i * 16 * (font / 15))}" cy="${r(y + bar / 2)}" r="${r(4.5 * (font / 15))}" fill="${i === 0 ? C.from : "#2a2a33"}"/>`).join("");
-  const frame = `<rect x="${x}" y="${y}" width="${w}" height="${r(h)}" rx="12" fill="${C.term}" stroke="${C.lineStrong}"/>
-<path d="M${x} ${r(y + bar)}H${x + w}" stroke="${C.line}"/>${dots}
-<text class="mono" x="${r(x + w - pad)}" y="${r(y + bar / 2 + 4 * (font / 15))}" font-size="${r(11 * (font / 15))}" text-anchor="end" fill="${C.muted}">nazim@cinderhash: ~</text>`;
-  return { svg: `<g class="enter" style="animation-delay:.35s">${frame}\n${body}</g>`, css: css.join("\n"), h };
-}
-
-// Network topology: hex nodes, links, packets travelling along links, pulsing rings.
-const NODES = [
-  { id: "hub", x: 930, y: 255, rad: 36 },
-  { id: "TCP/IP", x: 785, y: 128, rad: 20, lx: 0, ly: -30 },
-  { id: "ARP", x: 1075, y: 118, rad: 18, lx: 0, ly: -28 },
-  { id: "SCAPY", x: 1112, y: 292, rad: 20, lx: 0, ly: 40 },
-  { id: "NMAP", x: 1008, y: 420, rad: 18, lx: 0, ly: 38 },
-  { id: "PYTHON", x: 822, y: 398, rad: 18, lx: 0, ly: 38 },
-  { id: "C/C++", x: 728, y: 262, rad: 16, lx: 0, ly: 36 },
-];
-const LINKS = [[0, 1], [0, 2], [0, 3], [0, 4], [0, 5], [0, 6], [1, 6], [1, 2], [2, 3], [3, 4], [4, 5], [5, 6]];
-
-function topology(id, ox, oy, s) {
-  const P = NODES.map((n) => ({ ...n, x: ox + (n.x - 930) * s, y: oy + (n.y - 255) * s, rad: n.rad * s }));
-  const links = LINKS.map(([a, b]) => `M${r(P[a].x)} ${r(P[a].y)}L${r(P[b].x)} ${r(P[b].y)}`);
-  const base = links.map((d) => `<path d="${d}" stroke="rgba(255,255,255,0.11)" stroke-width="1.25"/>`).join("");
-  const packets = links
-    .map((d, i) => {
-      const dur = 2.6 + (i % 4) * 0.45;
-      const delay = (i * 0.37) % dur;
-      const rev = i % 3 === 1;
-      return `<path class="pk" pathLength="100" d="${d}" stroke="${i % 2 ? C.to : C.from}" stroke-width="${r(3 * Math.max(s, 0.8))}" stroke-linecap="round" stroke-dasharray="5 200" style="animation-duration:${r(dur)}s;animation-delay:-${r(delay)}s${rev ? ";animation-direction:reverse" : ""}"/>`;
-    })
-    .join("");
-  const nodes = P.map((n, i) => {
-    const ring = `<path class="fx ring" style="animation-delay:${r(i * 0.45)}s" d="${hex(n.x, n.y, n.rad)}" fill="none" stroke="${C.from}" stroke-width="1.25"/>`;
-    const body = `<path d="${hex(n.x, n.y, n.rad)}" fill="${C.surface}" stroke="${i === 0 ? `url(#${id}-ember)` : C.from}" stroke-opacity="${i === 0 ? 1 : 0.6}" stroke-width="${i === 0 ? 2 : 1.25}"/>`;
-    if (i === 0) {
-      const h = n.rad * 1.02;
-      return `${ring}${body}${logo(n.x - (h * 1921) / 2220 / 2, n.y - h / 2, h)}`;
-    }
-    const dot = `<path d="${hex(n.x, n.y, n.rad * 0.34)}" fill="${C.from}" fill-opacity=".85"/>`;
-    const label = `<text class="mono" x="${r(n.x + n.lx * s)}" y="${r(n.y + n.ly * s)}" font-size="${r(11 * Math.max(s, 0.9))}" letter-spacing=".12em" text-anchor="middle" fill="${C.muted}">${esc(n.id)}</text>`;
-    return `${ring}${body}${dot}${label}`;
-  }).join("\n");
-  return `<g fill="none">${base}</g>\n<g fill="none">${packets}</g>\n${nodes}`;
-}
-
-function svgDoc({ id, w, h, title, desc, css, body }) {
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" role="img" aria-labelledby="${id}-t ${id}-d">
-<title id="${id}-t">${esc(title)}</title>
-<desc id="${id}-d">${esc(desc)}</desc>
-<style>${BASE_CSS}
+.em{opacity:0}
 @media (prefers-reduced-motion:no-preference){
-.enter{animation:enter .7s cubic-bezier(.16,1,.3,1) both}
-.float{animation:float 11s ease-in-out infinite}
-.breathe{animation:breathe 8s ease-in-out infinite}
-.drift{animation:drift 36s linear infinite}
-.pk{opacity:1;animation:packet 3s linear infinite}
-.ring{animation:ring 3.2s ease-out infinite}
-${css}
+${css.trim()}
 }
 </style>
 ${body}
@@ -212,86 +118,174 @@ ${body}
 `;
 }
 
-const TITLE = "Cinderhash — Nazım Çeltekli";
-const DESC = "Cinderhash: Software · Security · Marketing. Automate your work. Focus on growth. Terminal: whoami → Nazım Çeltekli · Cinderhash; role → Network & Security; focus → TCP/IP, ARP, MITM research, Scapy, Nmap. An animated network of hexagon nodes with packets flowing between them.";
+// ---------- hero ----------
 
-function hero() {
-  const id = "h";
-  const w = 1200;
-  const h = 520;
-  const term = terminal(56, 288, 560, 15, 21);
-  const body = [
-    defs(id, w, h),
-    background(id, w, h, [930, 255, 300], [
-      [640, 70, 14, 12, 2],
-      [470, 112, 9, 10, 5],
-      [1160, 58, 16, 13, 7],
-      [1168, 478, 11, 9, 3],
-      [690, 470, 12, 14, 9],
-      [990, 58, 8, 10, 4],
-    ]),
-    brandBlock(id, 56, 46, 1),
-    headline(id, 54, 206, 46),
-    term.svg,
-    `<g class="enter" style="animation-delay:.45s">${topology(id, 930, 255, 1)}
-<text class="mono" x="1150" y="494" font-size="11" letter-spacing=".14em" text-anchor="end" fill="${C.muted}" fill-opacity=".8">ISOLATED LAB NETWORK</text></g>`,
-  ].join("\n");
-  return svgDoc({ id, w, h, title: TITLE, desc: DESC, css: term.css, body });
+// One layout for every width: GitHub rewrites the media query of theme-aware <source> elements
+// when a visitor picks a theme by hand, which would break a separate mobile variant.
+// Sizes are chosen so the image still reads when the README column shrinks to about 360 px.
+const HERO_W = 800;
+const HERO_PAD = 4;
+
+// The digest block: the tagline is typed, then its SHA-256 lights up digit by digit and cools down.
+// Afterwards single digits keep glowing at random, like embers.
+function digestBlock(t, y) {
+  const out = [];
+  const rand = prng(0xc1de);
+  const x = HERO_PAD;
+  const labelSize = 19;
+  const size = 35;
+  const perRow = 32;
+  const rowGap = 50;
+
+  const pre = text("sha256(", x, y, labelSize, "mono400", t.muted);
+  out.push(pre.svg);
+  const quoted = layout(`"${TAGLINE}"`, labelSize, "mono400");
+  const typeStart = 0.9;
+  const perChar = 0.032;
+  quoted.chars.forEach((c, i) => {
+    out.push(`<path class="ty" style="animation-delay:${r2(typeStart + i * perChar)}s" fill="${t.fg}" d="${c.d(x + pre.width, y)}"/>`);
+  });
+  const typed = typeStart + quoted.chars.length * perChar;
+  out.push(text(")", x + pre.width + quoted.width, y, labelSize, "mono400", t.muted, { attrs: `class="ty" style="animation-delay:${r2(typed)}s"` }).svg);
+
+  // One outline per hex digit, reused for every occurrence. Groups of four fill the full width.
+  const adv = layout("00", size, "mono500").chars[1].x;
+  const groupGap = (HERO_W - 2 * HERO_PAD - perRow * adv) / (perRow / 4 - 1);
+  const glyphDefs = [...new Set(DIGEST)].map((ch) => `<path id="x${ch}" d="${layout(ch, size, "mono500").chars[0].d(0, 0)}"/>`).join("");
+  const first = y + 52;
+  const start = typed + 0.25;
+  const step = 0.028;
+  [...DIGEST].forEach((ch, i) => {
+    const row = Math.floor(i / perRow);
+    const col = i % perRow;
+    const gx = r(x + col * adv + Math.floor(col / 4) * groupGap);
+    const gy = r(first + row * rowGap);
+    const at = start + i * step;
+    const flickDur = 7 + rand() * 8;
+    const flickDelay = start + DIGEST.length * step + 2 + rand() * flickDur;
+    out.push(
+      `<use href="#x${ch}" x="${gx}" y="${gy}" fill="${t.ash}" class="dg" style="animation-delay:${r2(at)}s"/>` +
+        `<use href="#x${ch}" x="${gx}" y="${gy}" fill="${t.ember}" class="em" style="animation-delay:${r2(at)}s,${r2(flickDelay)}s;animation-duration:1.9s,${r2(flickDur)}s"/>`,
+    );
+  });
+  return { svg: out.join("\n"), defs: glyphDefs, bottom: first + rowGap };
+}
+const r2 = (n) => Math.round(n * 100) / 100;
+
+function hero(theme) {
+  const t = THEMES[theme];
+  const x = HERO_PAD;
+  const block = digestBlock(t, 284);
+  const h = Math.ceil(block.bottom + 26);
+  const body = `<defs>${block.defs}</defs>
+<g class="e">${logo(x, 6, 34, t.fg)}${text("Cinderhash", x + 42, 32, 25, "sans600", t.fg, { tracking: -0.03 }).svg}</g>
+<g class="e" style="animation-delay:.1s">${text(LINE1, x - 3, 130, 62, "sans600", t.fg, { tracking: -0.04 }).svg}</g>
+<g class="e" style="animation-delay:.18s">${text(LINE2, x - 3, 200, 62, "sans600", t.ember, { tracking: -0.04 }).svg}</g>
+<path class="rule" d="M${x} 238.5H${HERO_W - x}" stroke="${t.line}"/>
+${block.svg}`;
+  const css = `
+@keyframes enter{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+@keyframes appear{from{opacity:0}to{opacity:1}}
+@keyframes ignite{0%{opacity:0}7%{opacity:1}100%{opacity:0}}
+@keyframes flick{0%,100%{opacity:0}5%{opacity:.95}24%{opacity:0}}
+@keyframes draw{from{transform:scaleX(0)}to{transform:none}}
+.e{animation:enter .8s cubic-bezier(.16,1,.3,1) both}
+.ty{animation:appear .01s linear both}
+.dg{animation:appear .3s ease-out both}
+.em{animation:ignite ease-out both,flick ease-in-out infinite}
+.rule{transform-origin:${x}px 0;animation:draw 1s cubic-bezier(.16,1,.3,1) .3s both}`;
+  return svgDoc({
+    w: HERO_W,
+    h,
+    title: "Cinderhash by Nazım Çeltekli",
+    desc: `${TAGLINE} Below the headline, the tagline is typed out and turns into its SHA-256 digest (${DIGEST}), whose digits light up and cool down like embers.`,
+    css,
+    body,
+  });
 }
 
-function heroMobile() {
-  const id = "m";
-  const w = 600;
-  const h = 830;
-  const term = terminal(30, 562, 540, 18, 26);
-  const body = [
-    defs(id, w, h),
-    background(id, w, h, [300, 400, 230], [
-      [540, 70, 16, 12, 2],
-      [560, 300, 10, 10, 5],
-      [44, 520, 12, 13, 7],
-      [470, 520, 9, 9, 3],
-    ]),
-    brandBlock(id, 32, 40, 1.15),
-    headline(id, 30, 210, 48),
-    `<g class="enter" style="animation-delay:.45s">${topology(id, 300, 412, 0.56)}</g>`,
-    term.svg,
-  ].join("\n");
-  return svgDoc({ id, w, h, title: TITLE, desc: DESC, css: term.css, body });
-}
+// ---------- network scan strip (Phrach-Net) ----------
 
-function divider() {
-  const id = "d";
-  // Narrow viewBox + non-scaling line strokes: stays visible when the README column shrinks to ~360 px.
+// A probe travels along a network segment; each host lights up as the probe reaches it.
+function scan(theme) {
+  const t = THEMES[theme];
   const w = 800;
-  const h = 40;
+  const h = 92;
+  const cy = h / 2;
+  const x0 = 34;
+  const x1 = w - 12;
+  const cycle = 7;
+  const sweep = 0.7; // share of the cycle the probe spends travelling
+  const rand = prng(0x5ca9);
+  const hosts = [];
+  for (let i = 0; i < 11; i++) {
+    const hx = 104 + i * 62 + (rand() - 0.5) * 22;
+    const up = i % 2 === 0 ? -1 : 1;
+    const stub = 14 + rand() * 12;
+    const rad = 7 + rand() * 3.5;
+    hosts.push({ x: hx, y: cy + up * (stub + rad), stubTo: cy + up * stub, rad });
+  }
+  const parts = hosts.map((n) => {
+    const delay = ((n.x - x0) / (x1 - x0)) * sweep * cycle;
+    return `<path d="M${r(n.x)} ${cy}V${r(n.stubTo)}" stroke="${t.line}"/>
+<path d="${hex(n.x, n.y, n.rad)}" fill="none" stroke="${t.ash}" stroke-width="1.25"/>
+<path class="em lit" style="animation-delay:${r2(delay)}s" d="${hex(n.x, n.y, n.rad)}" fill="${t.ember}" stroke="${t.ember}" stroke-width="1.25"/>`;
+  });
+  const body = `<path d="M${x0} ${cy}H${x1}" stroke="${t.line}"/>
+${parts.join("\n")}
+<path d="${hex(x0 - 14, cy, 15)}" fill="none" stroke="${t.fg}" stroke-width="1.5"/>
+<path d="${hex(x0 - 14, cy, 5)}" fill="${t.ember}"/>
+<circle class="em probe" cx="${x0}" cy="${cy}" r="3.5" fill="${t.ember}"/>`;
+  const css = `
+@keyframes probe{0%{opacity:0;transform:translateX(0)}3%{opacity:1}${sweep * 100 - 3}%{opacity:1}${sweep * 100}%,100%{opacity:0;transform:translateX(${x1 - x0}px)}}
+@keyframes lit{0%{opacity:0}2%{opacity:1}12%{opacity:1}45%,100%{opacity:0}}
+.probe{animation:probe ${cycle}s linear infinite}
+.lit{animation:lit ${cycle}s ease-out infinite}`;
+  return svgDoc({
+    w,
+    h,
+    title: "Network scan",
+    desc: "A probe travels along a network segment and each host lights up as it is discovered.",
+    css,
+    body,
+  });
+}
+
+// ---------- closing mark ----------
+
+function mark(theme) {
+  const t = THEMES[theme];
+  const w = 800;
+  const h = 44;
   const cy = h / 2;
   const mid = w / 2;
-  const small = [[110, 3.5], [200, 5], [290, 3.5], [510, 3.5], [600, 5], [690, 3.5]]
-    .map(([x, rad], i) => `<path class="fx pop" style="animation-delay:${r(i * 0.4)}s" d="${hex(x, cy, rad)}" fill="${C.from}" fill-opacity=".25" stroke="${C.from}" stroke-width="1.25"/>`)
-    .join("");
+  const lh = 24;
+  const lw = lh * LOGO_RATIO;
   const body = `<defs>
-<linearGradient id="d-l" x1="24" x2="${mid - 16}" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="${C.from}" stop-opacity="0"/><stop offset="1" stop-color="${C.from}"/></linearGradient>
-<linearGradient id="d-r" x1="${mid + 16}" x2="${w - 24}" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="${C.to}"/><stop offset="1" stop-color="${C.to}" stop-opacity="0"/></linearGradient>
-<linearGradient id="d-e" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${C.from}"/><stop offset="1" stop-color="${C.to}"/></linearGradient>
+<linearGradient id="l" x1="60" x2="${mid - 30}" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="${t.line}" stop-opacity="0"/><stop offset="1" stop-color="${t.line}"/></linearGradient>
+<linearGradient id="r" x1="${mid + 30}" x2="${w - 60}" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="${t.line}"/><stop offset="1" stop-color="${t.line}" stop-opacity="0"/></linearGradient>
 </defs>
-<path d="M24 ${cy}H${mid - 16}" stroke="url(#d-l)" stroke-width="1.5" vector-effect="non-scaling-stroke"/>
-<path d="M${mid + 16} ${cy}H${w - 24}" stroke="url(#d-r)" stroke-width="1.5" vector-effect="non-scaling-stroke"/>
-<path class="pk" pathLength="100" d="M${mid - 15} ${cy}H24" stroke="${C.from}" stroke-width="4" stroke-linecap="round" stroke-dasharray="5 200" style="animation-duration:3.6s"/>
-<path class="pk" pathLength="100" d="M${mid + 15} ${cy}H${w - 24}" stroke="${C.to}" stroke-width="4" stroke-linecap="round" stroke-dasharray="5 200" style="animation-duration:3.6s"/>
-${small}
-<path class="fx ring" style="animation-duration:3.6s" d="${hex(mid, cy, 14)}" fill="none" stroke="${C.from}" stroke-width="1.5"/>
-<path class="fx spin" d="${hex(mid, cy, 14)}" fill="${C.from}" fill-opacity=".14" stroke="url(#d-e)" stroke-width="2"/>
-<path d="${hex(mid, cy, 6)}" fill="url(#d-e)"/>`;
-  const css = `@keyframes pop{0%,100%{opacity:.45;transform:scale(1)}50%{opacity:1;transform:scale(1.35)}}
-.pop{animation:pop 4.8s ease-in-out infinite}
-@keyframes spin{to{transform:rotate(360deg)}}
-.spin{animation:spin 24s linear infinite}`;
-  return svgDoc({ id, w, h, title: "Section divider", desc: "Hexagon divider in Cinderhash orange with packets travelling outward.", css, body });
+<path d="M60 ${cy}.5H${mid - 30}" stroke="url(#l)"/>
+<path d="M${mid + 30} ${cy}.5H${w - 60}" stroke="url(#r)"/>
+${logo(mid - lw / 2, cy - lh / 2, lh, t.fg)}
+${logo(mid - lw / 2, cy - lh / 2, lh, t.ember, 'class="em glow"')}`;
+  const css = `
+@keyframes glow{0%,100%{opacity:0}50%{opacity:1}}
+.glow{animation:glow 6s ease-in-out infinite}`;
+  return svgDoc({ w, h, title: "Cinderhash", desc: "The Cinderhash mark between two thin lines.", css, body });
 }
 
+// ---------- write ----------
+
 mkdirSync(new URL("../assets/", import.meta.url), { recursive: true });
-for (const [name, svg] of [["hero.svg", hero()], ["hero-mobile.svg", heroMobile()], ["divider.svg", divider()]]) {
-  writeFileSync(new URL(`../assets/${name}`, import.meta.url), svg);
-  console.log(name, `${(Buffer.byteLength(svg) / 1024).toFixed(1)} KB`);
+const files = [];
+for (const theme of Object.keys(THEMES)) {
+  files.push([`hero-${theme}.svg`, hero(theme)]);
+  files.push([`scan-${theme}.svg`, scan(theme)]);
+  files.push([`mark-${theme}.svg`, mark(theme)]);
 }
+for (const [name, svg] of files) {
+  writeFileSync(new URL(`../assets/${name}`, import.meta.url), svg);
+  console.log(name.padEnd(24), `${(Buffer.byteLength(svg) / 1024).toFixed(1)} KB`);
+}
+console.log(`sha256("${TAGLINE}") = ${DIGEST}`);

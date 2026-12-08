@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 44" width="800" height="44" role="img" aria-labelledby="t d">
+<title id="t">Cinderhash</title>
+<desc id="d">The Cinderhash mark between two thin lines.</desc>
+<style>
+.fx{transform-box:fill-box;transform-origin:center}
+.em{opacity:0}
+@media (prefers-reduced-motion:no-preference){
+@keyframes glow{0%,100%{opacity:0}50%{opacity:1}}
+.glow{animation:glow 6s ease-in-out infinite}
+}
+</style>
+<defs>
+<linearGradient id="l" x1="60" x2="370" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#d1d9e0" stop-opacity="0"/><stop offset="1" stop-color="#d1d9e0"/></linearGradient>
+<linearGradient id="r" x1="430" x2="740" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#d1d9e0"/><stop offset="1" stop-color="#d1d9e0" stop-opacity="0"/></linearGradient>
+</defs>
+<path d="M60 22.5H370" stroke="url(#l)"/>
+<path d="M430 22.5H740" stroke="url(#r)"/>
+<path transform="translate(389.6 10) scale(0.01081)" fill="#1f2328" fill-rule="evenodd" d="M795 1L0 488L1 1718L794 2219L1254 1954L1254 1411L790 1670L451 1463L440 754L794 541L794 913L1251 637L1254 261ZM1473 153L1470 173L1457 790L1197 790L791 1027L790 1543L1254 1285L1480 1285L1480 2063L1921 1798L1921 417Z"/>
+<path transform="translate(389.6 10) scale(0.01081)" fill="#e8590c" fill-rule="evenodd" d="M795 1L0 488L1 1718L794 2219L1254 1954L1254 1411L790 1670L451 1463L440 754L794 541L794 913L1251 637L1254 261ZM1473 153L1470 173L1457 790L1197 790L791 1027L790 1543L1254 1285L1480 1285L1480 2063L1921 1798L1921 417Z" class="em glow"/>
+</svg>
