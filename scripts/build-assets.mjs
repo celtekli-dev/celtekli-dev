@@ -3,21 +3,26 @@
 //
 // Design constraints:
 // - Transparent background, one file per GitHub theme, so nothing sits on the page as a coloured box.
-// - All text is converted to outlines (Geist / Geist Mono), so it renders the same on every device.
+// - All text is converted to outlines (Host Grotesk / Geist Mono), so it renders the same on every device.
 // - Pure SVG + CSS. Animations only touch transform and opacity and live inside
 //   `prefers-reduced-motion: no-preference`; without motion the image shows its final state.
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import opentype from "opentype.js";
+import wawoff2 from "wawoff2";
 
 const TAGLINE = "Automate your work. Focus on growth.";
 const [LINE1, LINE2] = ["Automate your work.", "Focus on growth."];
 const DIGEST = createHash("sha256").update(TAGLINE, "utf8").digest("hex");
 
-// Text colours follow GitHub's own palette so the artwork matches the page around it.
+// Cinderhash palette (marka/2-renk-paleti): Sis #EDF1F7, Kobalt #2447E8, Gece #0D1433, Buz #C8D5FF, Gri #48526F.
+// The artwork sits on GitHub's own page colour, so each theme maps the palette to what stays readable there:
+// Kobalt carries shapes in both themes, but on the dark page text and glows use Buz, as the palette asks on Gece.
+// `muted`, `rest` and the dark `line` are Buz or Gri mixed into the page colour, not extra brand colours.
+const KOBALT = "#2447E8";
 const THEMES = {
-  dark: { fg: "#f0f6fc", muted: "#9198a1", line: "#3d444d", ember: "#ff6a1a", ash: "#656c76" },
-  light: { fg: "#1f2328", muted: "#59636e", line: "#d1d9e0", ember: "#e8590c", ash: "#818b98" },
+  dark: { fg: "#FFFFFF", muted: "#909AB9", line: "#2B3557", accent: KOBALT, glow: "#C8D5FF", rest: "#61697F" },
+  light: { fg: "#0D1433", muted: "#48526F", line: "#C8D5FF", accent: KOBALT, glow: KOBALT, rest: "#9197A9" },
 };
 
 // Cinderhash mark, viewBox 0 0 1921 2220.
@@ -29,16 +34,17 @@ const esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, 
 
 // ---------- fonts ----------
 
-function loadFont(pkg, file) {
-  const buf = readFileSync(new URL(`../node_modules/@fontsource/${pkg}/files/${file}`, import.meta.url));
+// Host Grotesk ships as WOFF2 only, which opentype.js cannot read, so those files are unpacked first.
+async function loadFont(pkg, file) {
+  let buf = readFileSync(new URL(`../node_modules/@fontsource/${pkg}/files/${file}`, import.meta.url));
+  if (file.endsWith(".woff2")) buf = Buffer.from(await wawoff2.decompress(buf));
   return opentype.parse(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength));
 }
 // Each entry is a fallback chain: the first font that has the glyph wins.
 const FONTS = {
-  sans400: [loadFont("geist-sans", "geist-sans-latin-400-normal.woff")],
-  sans600: [loadFont("geist-sans", "geist-sans-latin-600-normal.woff")],
-  mono400: [loadFont("geist-mono", "geist-mono-latin-400-normal.woff"), loadFont("geist-mono", "geist-mono-latin-ext-400-normal.woff")],
-  mono500: [loadFont("geist-mono", "geist-mono-latin-500-normal.woff"), loadFont("geist-mono", "geist-mono-latin-ext-500-normal.woff")],
+  sans600: [await loadFont("host-grotesk", "host-grotesk-latin-600-normal.woff2")],
+  mono400: [await loadFont("geist-mono", "geist-mono-latin-400-normal.woff"), await loadFont("geist-mono", "geist-mono-latin-ext-400-normal.woff")],
+  mono500: [await loadFont("geist-mono", "geist-mono-latin-500-normal.woff"), await loadFont("geist-mono", "geist-mono-latin-ext-500-normal.woff")],
 };
 
 // Serialises outline commands ourselves: one decimal is plenty at these sizes and keeps the files small.
@@ -127,7 +133,7 @@ const HERO_W = 800;
 const HERO_PAD = 4;
 
 // The digest block: the tagline is typed, then its SHA-256 lights up digit by digit and cools down.
-// Afterwards single digits keep glowing at random, like embers.
+// Afterwards single digits keep lighting up at random.
 function digestBlock(t, y) {
   const out = [];
   const rand = prng(0xc1de);
@@ -164,8 +170,8 @@ function digestBlock(t, y) {
     const flickDur = 7 + rand() * 8;
     const flickDelay = start + DIGEST.length * step + 2 + rand() * flickDur;
     out.push(
-      `<use href="#x${ch}" x="${gx}" y="${gy}" fill="${t.ash}" class="dg" style="animation-delay:${r2(at)}s"/>` +
-        `<use href="#x${ch}" x="${gx}" y="${gy}" fill="${t.ember}" class="em" style="animation-delay:${r2(at)}s,${r2(flickDelay)}s;animation-duration:1.9s,${r2(flickDur)}s"/>`,
+      `<use href="#x${ch}" x="${gx}" y="${gy}" fill="${t.rest}" class="dg" style="animation-delay:${r2(at)}s"/>` +
+        `<use href="#x${ch}" x="${gx}" y="${gy}" fill="${t.glow}" class="em" style="animation-delay:${r2(at)}s,${r2(flickDelay)}s;animation-duration:1.9s,${r2(flickDur)}s"/>`,
     );
   });
   return { svg: out.join("\n"), defs: glyphDefs, bottom: first + rowGap };
@@ -175,13 +181,15 @@ const r2 = (n) => Math.round(n * 100) / 100;
 function hero(theme) {
   const t = THEMES[theme];
   const x = HERO_PAD;
-  const block = digestBlock(t, 284);
+  const block = digestBlock(t, 298);
+  const line2 = text(LINE2, x + 13, 201, 62, "sans600", "#FFFFFF", { tracking: -0.04 });
   const h = Math.ceil(block.bottom + 26);
   const body = `<defs>${block.defs}</defs>
 <g class="e">${logo(x, 6, 34, t.fg)}${text("Cinderhash", x + 42, 32, 25, "sans600", t.fg, { tracking: -0.03 }).svg}</g>
 <g class="e" style="animation-delay:.1s">${text(LINE1, x - 3, 130, 62, "sans600", t.fg, { tracking: -0.04 }).svg}</g>
-<g class="e" style="animation-delay:.18s">${text(LINE2, x - 3, 200, 62, "sans600", t.ember, { tracking: -0.04 }).svg}</g>
-<path class="rule" d="M${x} 238.5H${HERO_W - x}" stroke="${t.line}"/>
+<rect class="blk" x="${x}" y="146" width="${r(line2.width + 30)}" height="76" rx="5" fill="${t.accent}"/>
+<g class="e" style="animation-delay:.3s">${line2.svg}</g>
+<path class="rule" d="M${x} 252.5H${HERO_W - x}" stroke="${t.line}"/>
 ${block.svg}`;
   const css = `
 @keyframes enter{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
@@ -193,12 +201,13 @@ ${block.svg}`;
 .ty{animation:appear .01s linear both}
 .dg{animation:appear .3s ease-out both}
 .em{animation:ignite ease-out both,flick ease-in-out infinite}
-.rule{transform-origin:${x}px 0;animation:draw 1s cubic-bezier(.16,1,.3,1) .3s both}`;
+.blk{transform-origin:${x}px 0;animation:draw .7s cubic-bezier(.16,1,.3,1) .12s both}
+.rule{transform-origin:${x}px 0;animation:draw 1s cubic-bezier(.16,1,.3,1) .4s both}`;
   return svgDoc({
     w: HERO_W,
     h,
     title: "Cinderhash by Nazım Çeltekli",
-    desc: `${TAGLINE} Below the headline, the tagline is typed out and turns into its SHA-256 digest (${DIGEST}), whose digits light up and cool down like embers.`,
+    desc: `${TAGLINE} Below the headline, the tagline is typed out and turns into its SHA-256 digest (${DIGEST}), whose digits light up one after another.`,
     css,
     body,
   });
@@ -228,14 +237,14 @@ function scan(theme) {
   const parts = hosts.map((n) => {
     const delay = ((n.x - x0) / (x1 - x0)) * sweep * cycle;
     return `<path d="M${r(n.x)} ${cy}V${r(n.stubTo)}" stroke="${t.line}"/>
-<path d="${hex(n.x, n.y, n.rad)}" fill="none" stroke="${t.ash}" stroke-width="1.25"/>
-<path class="em lit" style="animation-delay:${r2(delay)}s" d="${hex(n.x, n.y, n.rad)}" fill="${t.ember}" stroke="${t.ember}" stroke-width="1.25"/>`;
+<path d="${hex(n.x, n.y, n.rad)}" fill="none" stroke="${t.rest}" stroke-width="1.25"/>
+<path class="em lit" style="animation-delay:${r2(delay)}s" d="${hex(n.x, n.y, n.rad)}" fill="${t.accent}" stroke="${t.accent}" stroke-width="1.25"/>`;
   });
   const body = `<path d="M${x0} ${cy}H${x1}" stroke="${t.line}"/>
 ${parts.join("\n")}
 <path d="${hex(x0 - 14, cy, 15)}" fill="none" stroke="${t.fg}" stroke-width="1.5"/>
-<path d="${hex(x0 - 14, cy, 5)}" fill="${t.ember}"/>
-<circle class="em probe" cx="${x0}" cy="${cy}" r="3.5" fill="${t.ember}"/>`;
+<path d="${hex(x0 - 14, cy, 5)}" fill="${t.accent}"/>
+<circle class="em probe" cx="${x0}" cy="${cy}" r="3.5" fill="${t.glow}"/>`;
   const css = `
 @keyframes probe{0%{opacity:0;transform:translateX(0)}3%{opacity:1}${sweep * 100 - 3}%{opacity:1}${sweep * 100}%,100%{opacity:0;transform:translateX(${x1 - x0}px)}}
 @keyframes lit{0%{opacity:0}2%{opacity:1}12%{opacity:1}45%,100%{opacity:0}}
@@ -268,7 +277,7 @@ function mark(theme) {
 <path d="M60 ${cy}.5H${mid - 30}" stroke="url(#l)"/>
 <path d="M${mid + 30} ${cy}.5H${w - 60}" stroke="url(#r)"/>
 ${logo(mid - lw / 2, cy - lh / 2, lh, t.fg)}
-${logo(mid - lw / 2, cy - lh / 2, lh, t.ember, 'class="em glow"')}`;
+${logo(mid - lw / 2, cy - lh / 2, lh, t.accent, 'class="em glow"')}`;
   const css = `
 @keyframes glow{0%,100%{opacity:0}50%{opacity:1}}
 .glow{animation:glow 6s ease-in-out infinite}`;

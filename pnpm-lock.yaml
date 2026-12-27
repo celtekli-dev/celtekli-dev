@@ -11,29 +11,45 @@ importers:
       '@fontsource/geist-mono':
         specifier: 5.3.1
         version: 5.3.1
-      '@fontsource/geist-sans':
-        specifier: 5.3.1
-        version: 5.3.1
+      '@fontsource/host-grotesk':
+        specifier: 6.0.0
+        version: 6.0.0
       opentype.js:
         specifier: 2.0.0
         version: 2.0.0
+      wawoff2:
+        specifier: 2.0.1
+        version: 2.0.1
 
 packages:
 
   '@fontsource/geist-mono@5.3.1':
     resolution: {integrity: sha512-Zln23k+Zpo++dJfjTYZ0rJ9fBmWoNBP2b2F60kkeViwTzx1J0EmpEvSMpP4IBrpxJvNTnp3AVCCjgZA4hffS5g==}
 
-  '@fontsource/geist-sans@5.3.1':
-    resolution: {integrity: sha512-uSKsOZOxmOnGwLeliFyzojmLwTrVoi45AzY2bOPUOwQP7dBl14y8ck0TpwX9filu59SjdLUOZMItNxBL1xzRRA==}
+  '@fontsource/host-grotesk@6.0.0':
+    resolution: {integrity: sha512-qEYZ3RJ92xj06qqRokOrynW8pu5fmRyy/2/yjvem9WwIMcwuguE+JM4ZYHAmbTNtOi1xfa356TC2I3KNw8JaWg==}
+
+  argparse@2.0.1:
+    resolution: {integrity: sha512-8+9WqebbFzpX9OR+Wa6O29asIogeRMzcGtAINdpMHHyAg10f05aSFVBbcEqGf/PXw1EjAZ+q2/bEBg3DvurK3Q==}
 
   opentype.js@2.0.0:
     resolution: {integrity: sha512-kCyjv6xdDY1W/jLWZ/L3QhhTlKUqDZMQ5+Jdlw12b3dXkKNpYBqqlMMj0YDQPShWFTMwgZI1hG14kN3XUDSg/A==}
+    hasBin: true
+
+  wawoff2@2.0.1:
+    resolution: {integrity: sha512-r0CEmvpH63r4T15ebFqeOjGqU4+EgTx4I510NtK35EMciSdcTxCw3Byy3JnBonz7iyIFZ0AbVo0bbFpEVuhCYA==}
     hasBin: true
 
 snapshots:
 
   '@fontsource/geist-mono@5.3.1': {}
 
-  '@fontsource/geist-sans@5.3.1': {}
+  '@fontsource/host-grotesk@6.0.0': {}
+
+  argparse@2.0.1: {}
 
   opentype.js@2.0.0: {}
+
+  wawoff2@2.0.1:
+    dependencies:
+      argparse: 2.0.1
