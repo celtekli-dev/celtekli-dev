@@ -9,7 +9,7 @@
   "devDependencies": {
     "@fontsource/geist-mono": "5.3.1",
     "@fontsource/host-grotesk": "6.0.0",
-    "opentype.js": "2.0.0",
+    "opentype.js": "2.0.2",
     "wawoff2": "2.0.1"
   }
 }
