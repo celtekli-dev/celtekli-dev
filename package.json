@@ -7,7 +7,7 @@
     "build": "node scripts/build-assets.mjs"
   },
   "devDependencies": {
-    "@fontsource/geist-mono": "5.3.1",
+    "@fontsource/geist-mono": "6.0.1",
     "@fontsource/host-grotesk": "6.0.0",
     "opentype.js": "2.0.0",
     "wawoff2": "2.0.1"
